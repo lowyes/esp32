@@ -49,3 +49,15 @@ I (2322) rgb-breath: 切换颜色: 绿
 
 > 提示：内部温度传感器测的是芯片裸片温度，空闲时通常 40~50°C，
 > 比环境温度高不少，属于正常现象。
+
+## 许可证
+
+本项目代码采用 [MIT License](LICENSE)。
+
+第三方依赖：
+
+| 组件 | 版本 | 许可证 |
+| --- | --- | --- |
+| [espressif/led_strip](https://components.espressif.com/components/espressif/led_strip) | 3.1.1 | Apache-2.0 |
+| ESP-IDF | 5.5.6 | Apache-2.0 |
+
