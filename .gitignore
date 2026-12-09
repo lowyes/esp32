@@ -1,0 +1,16 @@
+# 构建产物
+build/
+
+# ESP-IDF 组件管理器下载的源码，由 idf_component.yml + dependencies.lock 还原
+managed_components/
+
+# 本机生成的配置（引脚/PSRAM 等默认值在 sdkconfig.defaults 里）
+sdkconfig
+sdkconfig.old
+
+# VS Code 本机路径配置
+.vscode/
+
+# 系统文件
+.DS_Store
+*.swp

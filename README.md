@@ -1,0 +1,51 @@
+# ESP32-S3 RGB 呼吸灯 + 温度打印
+
+基于 ESP-IDF 的小工程：
+
+- 板载 WS2812 RGB 灯做呼吸效果（亮度正弦变化）
+- 按下 **BOOT** 键在 红/绿/蓝/黄/青/紫 之间切换颜色
+- 串口每秒打印一次芯片内部温度
+
+## 硬件假设
+
+| 项目 | 默认值 | 说明 |
+| --- | --- | --- |
+| 芯片 | ESP32-S3 N16R8 | 16MB Flash + 8MB Octal PSRAM |
+| RGB 灯 | WS2812，GPIO48 | 在 `menuconfig` 中可改 |
+| BOOT 键 | GPIO0，低电平有效 | 在 `menuconfig` 中可改 |
+
+如果你的板子 RGB 灯不在 GPIO48（如 DevKitC-1 v1.1 是 GPIO38），
+运行 `idf.py menuconfig` → `Project configuration` 里修改即可。
+
+## 编译与烧录
+
+```bash
+# 1. 激活 ESP-IDF 环境（每个新终端都要执行）
+source ~/esp/esp-idf/export.sh
+
+# 2. 设置目标芯片
+idf.py set-target esp32s3
+
+# 3. (可选) 修改引脚配置
+idf.py menuconfig
+
+# 4. 编译
+idf.py build
+
+# 5. 烧录并打开串口监视器（把 /dev/ttyUSB0 换成你的串口）
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+串口监视器里 `Ctrl+]` 退出。
+
+## 预期串口输出
+
+```
+I (312) rgb-breath: ESP32-S3 RGB 呼吸灯启动 (RGB=GPIO48, BOOT=GPIO0)
+I (322) rgb-breath: 芯片温度: 42.5 °C
+I (1322) rgb-breath: 芯片温度: 42.1 °C
+I (2322) rgb-breath: 切换颜色: 绿
+```
+
+> 提示：内部温度传感器测的是芯片裸片温度，空闲时通常 40~50°C，
+> 比环境温度高不少，属于正常现象。

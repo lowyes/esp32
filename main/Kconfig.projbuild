@@ -1,0 +1,16 @@
+menu "Project configuration"
+
+    config RGB_LED_GPIO
+        int "RGB LED (WS2812) GPIO"
+        default 48
+        help
+            板载 WS2812 RGB 灯数据线连接的 GPIO。
+            ESP32-S3-DevKitC-1 常见为 48(旧版)或 38(新版 v1.1)。
+
+    config BOOT_BUTTON_GPIO
+        int "BOOT button GPIO"
+        default 0
+        help
+            BOOT 按键连接的 GPIO, 按下时为低电平。
+
+endmenu
