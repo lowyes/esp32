@@ -1,0 +1,23 @@
+menu "BMI270 IMU"
+
+    config IMU_I2C_SDA
+        int "I2C SDA GPIO"
+        default 8
+        help
+            BMI270 的 SDA 连接的 GPIO。
+            注意: GPIO33~37 被 Octal PSRAM 占用, 不能用。
+
+    config IMU_I2C_SCL
+        int "I2C SCL GPIO"
+        default 9
+        help
+            BMI270 的 SCL 连接的 GPIO。
+
+    config IMU_I2C_ADDR
+        hex "I2C address"
+        default 0x68
+        help
+            0x68: SDO 接 GND
+            0x69: SDO 接 VDDIO
+
+endmenu
