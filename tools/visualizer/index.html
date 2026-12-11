@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>ESP32 IMU 可视化</title>
+<style>
+  :root { --bg:#0f1115; --fg:#dfe6ee; --dim:#7d8896; --acc:#4ea1ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.5 ui-sans-serif,system-ui,"Noto Sans CJK SC",sans-serif; }
+  header { display:flex; gap:12px; align-items:center; padding:10px 16px;
+           border-bottom:1px solid #1e242e; }
+  header h1 { font-size:15px; margin:0 12px 0 0; font-weight:600; }
+  button { background:#1b2230; color:var(--fg); border:1px solid #2b3546;
+           padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button:hover { background:#222b3b; }
+  button:disabled { opacity:.45; cursor:default; }
+  #status { color:var(--dim); font-size:13px; }
+  #status.on { color:#3ddc84; }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:12px; padding:12px; height:calc(100vh - 62px); }
+  .panel { background:#141922; border:1px solid #1e242e; border-radius:8px; padding:8px; position:relative; }
+  canvas { width:100%; height:100%; display:block; }
+  #values { position:absolute; left:14px; top:12px; font:12px/1.7 ui-monospace,monospace; color:var(--dim); }
+  #values b { color:var(--fg); font-weight:500; }
+  .legend { position:absolute; right:14px; top:12px; font:12px ui-monospace,monospace; }
+  .legend span { display:inline-block; margin-left:10px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ESP32 IMU 可视化</h1>
+  <button id="connect">连接串口</button>
+  <button id="pause" disabled>暂停</button>
+  <span id="status">未连接</span>
+</header>
+<main>
+  <div class="panel">
+    <canvas id="cube"></canvas>
+    <div id="values">
+      roll <b id="v-roll">0.0</b>°<br>
+      pitch <b id="v-pitch">0.0</b>°<br>
+      yaw <b id="v-yaw">0.0</b>°<br>
+      <br>
+      acc <b id="v-acc">0 0 0</b><br>
+      gyro <b id="v-gyro">0 0 0</b>
+    </div>
+  </div>
+  <div class="panel">
+    <canvas id="plot"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:#4ea1ff"></i>roll</span>
+      <span><i class="dot" style="background:#3ddc84"></i>pitch</span>
+      <span><i class="dot" style="background:#ffb84e"></i>yaw</span>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+/* ---------------- 数据状态 ---------------- */
+const S = { roll:0, pitch:0, yaw:0, ax:0, ay:0, az:0, gx:0, gy:0, gz:0 };
+const HIST = { roll:[], pitch:[], yaw:[] };
+const HIST_MAX = 400;
+let paused = false, port = null, reader = null;
+
+/* ---------------- 串口 ---------------- */
+const btnConnect = document.getElementById('connect');
+const btnPause = document.getElementById('pause');
+const elStatus = document.getElementById('status');
+
+if (!('serial' in navigator)) {
+  elStatus.textContent = '此浏览器不支持 Web Serial（请用 Chrome/Edge）';
+  btnConnect.disabled = true;
+}
+
+btnConnect.onclick = async () => {
+  if (port) { await disconnect(); return; }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    elStatus.textContent = '已连接 ' + (port.getInfo().usbVendorId ? 'USB' : '');
+    elStatus.classList.add('on');
+    btnConnect.textContent = '断开';
+    btnPause.disabled = false;
+    readLoop();
+  } catch (e) {
+    elStatus.textContent = '连接失败: ' + e.message;
+    port = null;
+  }
+};
+
+async function disconnect() {
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (port) await port.close(); } catch (e) {}
+  port = null; reader = null;
+  elStatus.textContent = '未连接'; elStatus.classList.remove('on');
+  btnConnect.textContent = '连接串口'; btnPause.disabled = true;
+}
+
+btnPause.onclick = () => {
+  paused = !paused;
+  btnPause.textContent = paused ? '继续' : '暂停';
+};
+
+/* 逐行解析: >roll:-2.0 / >ax:0.24 ... */
+async function readLoop() {
+  try {
+    const decoder = new TextDecoderStream();
+    port.readable.pipeTo(decoder.writable).catch(() => {});
+    reader = decoder.readable.getReader();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        handleLine(line);
+      }
+    }
+  } catch (e) {
+    /* 断开连接时正常抛出 */
+  } finally {
+    reader = null;
+  }
+}
+
+function handleLine(line) {
+  if (!line.startsWith('>')) return;
+  const m = line.match(/^>([a-z]+):(-?[\d.]+)/i);
+  if (!m) return;
+  const v = parseFloat(m[2]);
+  if (!isFinite(v)) return;
+  S[m[1]] = v;
+  if (paused) return;
+  if (m[1] in HIST) {
+    const h = HIST[m[1]];
+    h.push(v);
+    if (h.length > HIST_MAX) h.shift();
+  }
+  updateLabel();
+}
+
+function updateLabel() {
+  document.getElementById('v-roll').textContent  = S.roll.toFixed(1);
+  document.getElementById('v-pitch').textContent = S.pitch.toFixed(1);
+  document.getElementById('v-yaw').textContent   = S.yaw.toFixed(1);
+  document.getElementById('v-acc').textContent  = `${S.ax.toFixed(2)} ${S.ay.toFixed(2)} ${S.az.toFixed(2)}`;
+  document.getElementById('v-gyro').textContent = `${S.gx.toFixed(1)} ${S.gy.toFixed(1)} ${S.gz.toFixed(1)}`;
+}
+
+/* ---------------- 3D 立方体 ---------------- */
+const cubeCanvas = document.getElementById('cube');
+const cctx = cubeCanvas.getContext('2d');
+
+const VERTS = [
+  [-1,-1,-1],[ 1,-1,-1],[ 1, 1,-1],[-1, 1,-1],
+  [-1,-1, 1],[ 1,-1, 1],[ 1, 1, 1],[-1, 1, 1]
+];
+const EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+
+function rotMat(r, p, y) {   /* ZYX: Rz(yaw) * Ry(pitch) * Rx(roll) */
+  const d = Math.PI / 180;
+  const cr = Math.cos(r*d), sr = Math.sin(r*d);
+  const cp = Math.cos(p*d), sp = Math.sin(p*d);
+  const cy = Math.cos(y*d), sy = Math.sin(y*d);
+  return [
+    [cy*cp, cy*sp*sr - sy*cr, cy*sp*cr + sy*sr],
+    [sy*cp, sy*sp*sr + cy*cr, sy*sp*cr - cy*sr],
+    [-sp,   cp*sr,            cp*cr           ]
+  ];
+}
+
+function drawCube() {
+  const w = cubeCanvas.clientWidth, h = cubeCanvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (cubeCanvas.width !== w*dpr || cubeCanvas.height !== h*dpr) {
+    cubeCanvas.width = w*dpr; cubeCanvas.height = h*dpr;
+  }
+  cctx.setTransform(dpr,0,0,dpr,0,0);
+  cctx.clearRect(0,0,w,h);
+
+  const R = rotMat(S.roll, S.pitch, S.yaw);
+  const scale = Math.min(w,h) * 0.22;
+  const cx = w/2, cy = h/2;
+  const cam = 6;
+
+  const proj = VERTS.map(([x,y,z]) => {
+    const X = R[0][0]*x + R[0][1]*y + R[0][2]*z;
+    const Y = R[1][0]*x + R[1][1]*y + R[1][2]*z;
+    const Z = R[2][0]*x + R[2][1]*y + R[2][2]*z;
+    const f = cam / (cam - Z);
+    return [cx + X*scale*f, cy - Y*scale*f, Z];
+  });
+
+  /* 立方体边 */
+  EDGES.forEach(([a,b]) => {
+    cctx.strokeStyle = 'rgba(78,161,255,0.85)';
+    cctx.lineWidth = 2;
+    cctx.beginPath();
+    cctx.moveTo(proj[a][0], proj[a][1]);
+    cctx.lineTo(proj[b][0], proj[b][1]);
+    cctx.stroke();
+  });
+
+  /* 顶点 */
+  proj.forEach(([x,y,z], i) => {
+    cctx.fillStyle = z > 0 ? '#3ddc84' : '#2b3546';
+    cctx.beginPath();
+    cctx.arc(x, y, 3, 0, Math.PI*2);
+    cctx.fill();
+  });
+
+  /* 朝向箭头: 沿机体 X 轴 */
+  const [ax, ay] = (() => {
+    const x=2.2, y=0, z=0;
+    const X = R[0][0]*x + R[0][1]*y + R[0][2]*z;
+    const Y = R[1][0]*x + R[1][1]*y + R[1][2]*z;
+    const Z = R[2][0]*x + R[2][1]*y + R[2][2]*z;
+    const f = cam / (cam - Z);
+    return [cx + X*scale*f, cy - Y*scale*f];
+  })();
+  cctx.strokeStyle = '#ffb84e'; cctx.lineWidth = 2;
+  cctx.beginPath(); cctx.moveTo(cx, cy); cctx.lineTo(ax, ay); cctx.stroke();
+}
+
+/* ---------------- 曲线 ---------------- */
+const plotCanvas = document.getElementById('plot');
+const pctx = plotCanvas.getContext('2d');
+const COLORS = { roll:'#4ea1ff', pitch:'#3ddc84', yaw:'#ffb84e' };
+
+function drawPlot() {
+  const w = plotCanvas.clientWidth, h = plotCanvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (plotCanvas.width !== w*dpr || plotCanvas.height !== h*dpr) {
+    plotCanvas.width = w*dpr; plotCanvas.height = h*dpr;
+  }
+  pctx.setTransform(dpr,0,0,dpr,0,0);
+  pctx.clearRect(0,0,w,h);
+
+  /* 网格 */
+  pctx.strokeStyle = '#1b2230'; pctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = h*i/4;
+    pctx.beginPath(); pctx.moveTo(0,y); pctx.lineTo(w,y); pctx.stroke();
+  }
+
+  const range = 180;  /* ±180° */
+  const toY = v => h/2 - (v / range) * (h/2 - 10);
+
+  for (const key of ['roll','pitch','yaw']) {
+    const arr = HIST[key];
+    if (arr.length < 2) continue;
+    pctx.strokeStyle = COLORS[key];
+    pctx.lineWidth = 1.8;
+    pctx.beginPath();
+    arr.forEach((v, i) => {
+      const x = (i / (HIST_MAX - 1)) * w;
+      const y = toY(v);
+      i ? pctx.lineTo(x,y) : pctx.moveTo(x,y);
+    });
+    pctx.stroke();
+  }
+
+  /* 0° 基准线 */
+  pctx.strokeStyle = '#39445a';
+  pctx.beginPath(); pctx.moveTo(0, h/2); pctx.lineTo(w, h/2); pctx.stroke();
+}
+
+/* ---------------- 主循环 ---------------- */
+function loop() {
+  drawCube();
+  drawPlot();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
