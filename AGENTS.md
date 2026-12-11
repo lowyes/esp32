@@ -50,13 +50,19 @@ Doubao-Seed-2.1-pro  Doubao-Seed-2.0-Mini  Doubao-Seed-2.0-Lite
 minimax-m3      minimax-m2.5
 ```
 
-选型建议：
+选型建议（2026-12-11 实测，三个模型在"查文件"和"代码理解"两轮测试中全部答对，
+差别主要在速度）：
 
-| 用途 | 模型 |
-| --- | --- |
-| 主力编码/复杂任务 | `GLM-5.3`、`kimi-k2.7-code`、`Deepseek-v4.1-flash-1017` |
-| 快速只读分析 | `qwen3.6-flash`、`GLM-5.3-flash` |
-| 长文本/推理 | `kimi-k3.1-pro`、`qwen3.7-max` |
+| 用途 | 模型 | 实测耗时 |
+| --- | --- | --- |
+| **默认主力（实现/审查/分析）** | `GLM-5.3` | 23s，最简洁 |
+| 并行只读分析 | `qwen3.7-max` | 25s |
+| 代码专项 | `kimi-k2.7-code` | 31s，回答最规范 |
+| 需要长思考/推理 | `Deepseek-v4.1-flash-1017` | 67s（思考占大头） |
+| 不推荐日常 | `Doubao-Seed-2.1-pro`、`minimax-m3` | 慢且无优势 |
+
+注意：小样本测试只能区分速度，不能证明代码质量上限；复杂任务优先 `GLM-5.3` 或
+`kimi-k2.7-code`，失败再换 `Deepseek-v4.1-flash-1017` 重试。
 
 注意：Paseo 的模型下拉列表有缓存，新模型要重启 Paseo 才出现在 UI 里，
 但 `create_agent` 直接传 provider 字符串可以立即使用。
