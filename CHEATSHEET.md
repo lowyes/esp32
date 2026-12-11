@@ -22,6 +22,50 @@ xTaskCreate(my_task, "my", 4096, NULL, 5, NULL);
 栈大小经验值：纯计算 2048；有 printf/浮点/复杂库 4096~8192。
 优先级：越大越高（0~24），别把任务写成死循环不延时，会饿死低优先级。
 
+完整函数声明（FreeRTOS 原版，带逐参数注释）：
+
+```c
+BaseType_t xTaskCreate(
+    TaskFunction_t             pxTaskCode,      // 入口函数: void (*)(void *)
+    const char * const         pcName,          // 任务名, 仅调试用, 最多 configMAX_TASK_NAME_LEN-1 字符
+    const configSTACK_DEPTH_TYPE usStackDepth,  // 栈深度: ESP-IDF 下单位是「字节」(原生 FreeRTOS 是「字」)
+    void * const               pvParameters,    // 传给入口函数的参数, 只能一个指针, 不需要就 NULL
+    UBaseType_t                uxPriority,      // 优先级: 0 最低, configMAX_PRIORITIES-1 最高(默认 24)
+    TaskHandle_t * const       pxCreatedTask    // 输出任务句柄, 用于 delete/notify, 不需要就 NULL
+);
+```
+
+返回值：
+
+```c
+pdPASS    创建成功
+errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY  堆内存不够(栈分配失败)
+```
+
+对应到本项目的调用：
+
+```c
+xTaskCreate(button_task, "button", 2048, NULL, 5, NULL);
+//          ↑入口        ↑名字     ↑栈  ↑参数 ↑优先级 ↑不要句柄
+```
+
+| 参数 | 本项目取值 | 说明 |
+| --- | --- | --- |
+| `pxTaskCode` | `button_task` | 必须是 `void f(void *arg)` 形状 |
+| `pcName` | `"button"` | 崩溃日志、`vTaskList` 里显示这个名字 |
+| `usStackDepth` | 2048 | 按键任务只用 GPIO，够用 |
+| `pvParameters` | `NULL` | 按键任务靠文件级静态变量拿参数 |
+| `uxPriority` | 5 | 比灯(4)、温度(3)高，保证按键不丢 |
+| `pxCreatedTask` | `NULL` | 不打算中途删除/通知它 |
+
+`PRIVILEGED_FUNCTION` 是宏，表示该函数只能被内核或特权代码调用，用户代码不用管。
+
+常见错误：
+
+- 忘记检查返回值 → 内存不足时静默失败，任务根本没跑
+- 栈给小了 → `***ERROR*** A stack overflow in task xxx`
+- 入口函数签名写错（比如返回 int）→ 编译警告，运行时崩
+
 ### 2. 错误处理
 
 ```c
