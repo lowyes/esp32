@@ -175,6 +175,20 @@ esp_err_t bmi270_delete(bmi270_handle_t *dev_handle);
 esp_err_t bmi270_get_chip_id(const bmi270_handle_t *dev_handle, uint8_t *chip_id);
 
 /**
+ * @brief Read the on-chip temperature
+ *
+ * Resolution 1/512 °C, 0 raw corresponds to 23 °C.
+ *
+ * @param[in]  dev_handle   Initialized BMI270 handle
+ * @param[out] temperature  Temperature in °C
+ *
+ * @return
+ *     - ESP_OK             Success
+ *     - Or other errors from the underlying I2C driver
+ */
+esp_err_t bmi270_get_temperature(const bmi270_handle_t *dev_handle, float *temperature);
+
+/**
  * @brief Start accelerometer, gyroscope and temperature sensor measurement
  *
  * @param[in]  dev_handle   Initialized BMI270 handle

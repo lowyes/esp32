@@ -20,4 +20,13 @@ menu "BMI270 IMU"
             0x68: SDO 接 GND(本项目模块为 0x69, SDO 已在板上拉高)
             0x69: SDO 接 VDDIO
 
+    config IMU_CALIB_TEMP_DELTA_C
+        int "温度变化重新校准阈值 (摄氏度)"
+        default 2
+        range 1 10
+        help
+            开机时比较芯片当前温度与上次校准时的温度。
+            差值超过该阈值才重新校准, 否则直接复用 NVS 里的 bias。
+            陀螺仪零偏随温度漂移, 但 2°C 内的变化通常可以忽略。
+
 endmenu

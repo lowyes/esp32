@@ -119,6 +119,26 @@ esp_err_t bmi270_get_chip_id(const bmi270_handle_t *dev_handle, uint8_t *chip_id
     return read_register(dev_handle, BMI270_CHIP_ID_REG, chip_id, 1);
 }
 
+esp_err_t bmi270_get_temperature(const bmi270_handle_t *dev_handle, float *temperature)
+{
+    ESP_RETURN_ON_FALSE(dev_handle != NULL, ESP_ERR_INVALID_ARG, TAG, "Pointer to the device handle must not be NULL");
+    ESP_RETURN_ON_FALSE(temperature != NULL, ESP_ERR_INVALID_ARG, TAG, "Pointer to the temperature variable must not be NULL");
+
+    if (!dev_handle->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    uint8_t data[2];
+    ESP_RETURN_ON_ERROR(read_register(dev_handle, BMI270_TEMPERATURE_0_REG, data, sizeof(data)), TAG,
+                        "Failed to read temperature");
+
+    /* 0x22 是低字节(LSB), 0x23 是高字节(MSB) —— 顺序与加速度/陀螺仪相反 */
+    int16_t raw = (int16_t)((data[1] << 8) | data[0]);
+    *temperature = (float)raw / 512.0f + 23.0f;
+
+    return ESP_OK;
+}
+
 esp_err_t bmi270_start(bmi270_handle_t *dev_handle, const bmi270_config_t *config)
 {
 

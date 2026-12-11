@@ -7,11 +7,14 @@
  */
 #include "imu.h"
 
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "nvs.h"
 
 #include "bmi270.h"
 #include "i2c_bus.h"
@@ -63,6 +66,43 @@ static esp_err_t gyro_calibrate(bmi270_handle_t *handle, float out[3])
     return ESP_OK;
 }
 
+/* ---- 校准结果持久化 ----
+ * 存进 NVS: 三个 bias + 校准时的芯片温度。
+ * 下次开机如果温度变化不超过阈值, 直接复用, 省掉 1 秒校准。 */
+#define NVS_NS        "imu"
+#define NVS_KEY_BIAS  "bias"
+#define NVS_KEY_TEMP  "temp100"   /* 温度 ×100, 存成 int16 */
+
+static bool calib_load(float out[3], float *temp_c)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return false;
+    }
+
+    size_t len = sizeof(float) * 3;
+    esp_err_t eb = nvs_get_blob(h, NVS_KEY_BIAS, out, &len);
+    int16_t t100 = 0;
+    esp_err_t et = nvs_get_i16(h, NVS_KEY_TEMP, &t100);
+    nvs_close(h);
+
+    *temp_c = t100 / 100.0f;
+    return (eb == ESP_OK && et == ESP_OK && len == sizeof(float) * 3);
+}
+
+static void calib_save(const float bias[3], float temp_c)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "NVS 打开失败, 本次校准不保存");
+        return;
+    }
+    nvs_set_blob(h, NVS_KEY_BIAS, bias, sizeof(float) * 3);
+    nvs_set_i16(h, NVS_KEY_TEMP, (int16_t)(temp_c * 100.0f));
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 static void imu_task(void *arg)
 {
     (void)arg;
@@ -104,8 +144,31 @@ static void imu_task(void *arg)
     }
     ESP_LOGI(TAG, "开始采样 (50Hz, ±4g / ±500dps)");
 
-    /* 开机校准一次; 失败也继续跑(bias 保持 0) */
-    gyro_calibrate(handle, s_gyro_bias);
+    /* 温度不变就复用上次的校准结果, 否则重新校准并保存 */
+    float saved_bias[3] = { 0.0f, 0.0f, 0.0f };
+    float saved_temp = 0.0f;
+    float now_temp = 0.0f;
+    bool have_temp = (bmi270_get_temperature(handle, &now_temp) == ESP_OK);
+    bool have_saved = calib_load(saved_bias, &saved_temp);
+
+    if (have_saved && have_temp &&
+        fabsf(now_temp - saved_temp) <= (float)CONFIG_IMU_CALIB_TEMP_DELTA_C) {
+        memcpy(s_gyro_bias, saved_bias, sizeof(s_gyro_bias));
+        ESP_LOGI(TAG, "温度未变 (当前 %.1f°C, 校准于 %.1f°C), 复用上次 bias = %.2f %.2f %.2f dps",
+                 now_temp, saved_temp, s_gyro_bias[0], s_gyro_bias[1], s_gyro_bias[2]);
+    } else {
+        if (have_saved) {
+            ESP_LOGI(TAG, "温度变化 %.1f°C 超过阈值 %d°C, 重新校准",
+                     have_temp ? (now_temp - saved_temp) : 0.0f, CONFIG_IMU_CALIB_TEMP_DELTA_C);
+        } else {
+            ESP_LOGI(TAG, "没有历史校准数据, 执行首次校准");
+        }
+        if (gyro_calibrate(handle, s_gyro_bias) == ESP_OK &&
+            bmi270_get_temperature(handle, &now_temp) == ESP_OK) {
+            calib_save(s_gyro_bias, now_temp);
+            ESP_LOGI(TAG, "校准结果已保存 (温度 %.1f°C)", now_temp);
+        }
+    }
 
     /* 3. 循环读取, 组件返回的已经是物理单位: g 和 dps(度/秒) */
     while (true) {
