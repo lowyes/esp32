@@ -30,6 +30,37 @@
 - 写完 `initialPrompt` 后结束当前回合并等待完成通知，不要轮询。
   需要在本轮内拿到结果时，用 `paseo wait <agentId>` 阻塞等待，然后 `paseo logs <agentId>` 取最终回复。
 
+## 学校网关模型（hztele）也可当子代理
+
+接口 `https://aistore.hztele.com.cn/v1`（OpenAI 兼容），配置在
+`~/.config/opencode/opencode.json`（600 权限，含 key）。
+
+provider 字符串格式：**`opencode/hztele/<模型ID>`**，模型 ID 大小写敏感。
+
+已验证（2026-12-11）：`GLM-5.3` 能正常读文件并调用工具。
+
+可用模型：
+
+```
+Deepseek-v4.1-flash-1017   Deepseek-v4.1-flash
+kimi-k3.1-pro   kimi-k3   kimi-k2.7-code   kimi-k2.6
+qwen3.7-max     qwen3.7-plus   qwen3.6-plus   qwen3.6-flash   Qwen3.8-max
+GLM-5.3         GLM-5.3-flash  GLM-5.2
+Doubao-Seed-2.1-pro  Doubao-Seed-2.0-Mini  Doubao-Seed-2.0-Lite
+minimax-m3      minimax-m2.5
+```
+
+选型建议：
+
+| 用途 | 模型 |
+| --- | --- |
+| 主力编码/复杂任务 | `GLM-5.3`、`kimi-k2.7-code`、`Deepseek-v4.1-flash-1017` |
+| 快速只读分析 | `qwen3.6-flash`、`GLM-5.3-flash` |
+| 长文本/推理 | `kimi-k3.1-pro`、`qwen3.7-max` |
+
+注意：Paseo 的模型下拉列表有缓存，新模型要重启 Paseo 才出现在 UI 里，
+但 `create_agent` 直接传 provider 字符串可以立即使用。
+
 ## 任务简报必须包含
 
 - `task_id`：编号，例如 T-001
