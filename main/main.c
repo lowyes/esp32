@@ -60,10 +60,15 @@ void app_main(void)
     button_start((gpio_num_t)CONFIG_BOOT_BUTTON_GPIO, on_boot_pressed);
     temp_sensor_start(TEMP_PERIOD_MS);
 
-    /* 联网: 阻塞到连上或重试用尽; 连上了才启动对时 */
+    /* 联网: 由 CONFIG_APP_ENABLE_WIFI 控制。
+     * 关掉时整个网络部分不参与运行, 只保留灯/按键/温度。 */
+#if CONFIG_APP_ENABLE_WIFI
     if (wifi_sta_connect()) {
         ntp_time_start();
     } else {
         ESP_LOGE(TAG, "WiFi 未连接, 跳过对时 (检查 menuconfig 里的 SSID/密码)");
     }
+#else
+    ESP_LOGI(TAG, "WiFi 未启用 (menuconfig → Project configuration → 启动时连接 WiFi)");
+#endif
 }
