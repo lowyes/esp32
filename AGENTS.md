@@ -100,6 +100,48 @@ minimax-m3      minimax-m2.5
 - 有依赖的任务串行；无依赖的并行
 - 需要并行改代码时使用独立 git worktree，避免同文件冲突
 
+## 多 Agent 调度（Paseo 原生，不写外部调度器）
+
+所有调度走 Paseo 自带工具，主代理负责 DAG 和验收：
+
+```
+写 tasks.json → 取 READY 集合 → 并发 ≤3 建 agent(notifyOnFinish)
+  → 收通知 → get_agent_activity 取结果 → 主代理验收
+     通过 → DONE，解锁下游
+     失败 → ① send_agent_prompt 同 agent 纠偏
+            ② update_agent 换模型重试（保留上下文）
+            ③ 仍失败 → 新建 agent 或标记 FAILED
+```
+
+任务账本：仓库根目录 `tasks.json`（人可读、可 git diff），字段：
+
+```json
+{
+  "id": "T1", "title": "...", "status": "PENDING",
+  "deps": [], "agent": "opencode/hztele/GLM-5.3",
+  "agent_id": null, "retries": 0, "max_retries": 2,
+  "acceptance": ["..."], "artifacts": [], "review": null
+}
+```
+
+状态机：`PENDING → READY → RUNNING → REVIEW → DONE`，失败为 `FAILED`。
+
+### 三条硬规则（Paseo 不管，必须人工执行）
+
+1. **串口锁**：同一时刻只允许一个 agent 做 flash/monitor。
+2. **构建锁**：并行编译用独立目录 `idf.py -B build_<task> build`，
+   否则会抢 `build/` 的 CMake 缓存。
+3. **验收**：子代理说"完成"不算数。主代理必须自己 `idf.py build`、
+   看 diff、跑测试，然后才把账本改成 DONE。
+
+### 失败换模型
+
+```json
+{ "agentId": "...", "settings": { "model": "hztele/kimi-k2.7-code" } }
+```
+
+同一会话保留上下文，只换模型重试，比新建 agent 省一半时间。
+
 ## 环境备注（2026-12-08 验证）
 
 - Paseo 0.19.1，单机 daemon（`srv_DtTCcnRossNx`），Paseo 工具已在本会话可用。

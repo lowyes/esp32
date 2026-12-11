@@ -18,6 +18,7 @@
 #include "nvs_flash.h"
 
 #include "button.h"
+#include "imu.h"
 #include "led.h"
 #include "ntp_time.h"
 #include "temp_sensor.h"
@@ -70,5 +71,12 @@ void app_main(void)
     }
 #else
     ESP_LOGI(TAG, "WiFi 未启用 (menuconfig → Project configuration → 启动时连接 WiFi)");
+#endif
+
+    /* IMU: 由 CONFIG_APP_ENABLE_IMU 控制, 默认关闭(没接传感器时不跑) */
+#if CONFIG_APP_ENABLE_IMU
+    imu_start();
+#else
+    ESP_LOGI(TAG, "IMU 未启用 (menuconfig → Project configuration → 启动 BMI270)");
 #endif
 }

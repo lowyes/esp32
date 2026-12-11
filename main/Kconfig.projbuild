@@ -22,4 +22,12 @@ menu "Project configuration"
             需要先在 menuconfig 里填好 WiFi SSID/密码(或用 ./set_wifi.sh)。
             关掉时不初始化网络, 只跑灯/按键/温度, 省电且日志干净。
 
+    config APP_ENABLE_IMU
+        bool "启动 BMI270 六轴 IMU"
+        default n
+        help
+            打开后 app_main 会初始化 I2C 总线并启动 IMU 采样任务。
+            没接传感器时打开会打印初始化失败和总线扫描结果, 不影响其它功能。
+            I2C 引脚和地址在 "BMI270 IMU" 菜单里配置。
+
 endmenu

@@ -1,0 +1,86 @@
+{
+  "project": "esp32-study",
+  "concurrency_limit": 3,
+  "updated": "2026-12-11",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "审查 components/imu/imu.c 的错误处理与线程安全",
+      "status": "DONE",
+      "deps": [],
+      "agent": "opencode/hztele/kimi-k3.1-pro",
+      "agent_id": "31b58bbf-e5ca-47ed-a987-2f9596593ea3",
+      "retries": 1,
+      "max_retries": 2,
+      "acceptance": [
+        "按行号列出问题，每条给出后果",
+        "不得修改文件",
+        "主代理逐条核对"
+      ],
+      "artifacts": [
+        "13 条审查结论"
+      ],
+      "review": "第 1 次用 GLM-5.3 卡在推理循环(>5min 无输出)已取消; 换 Kimi K3.1 Pro 32s 完成。主代理核对: UART 带宽占满、采样率漂移、scan 阻塞 5.6s、失败路径句柄泄漏均成立; 并据其线索发现 imu_start() 从未被 main.c 调用(已修复)"
+    },
+    {
+      "id": "T2",
+      "title": "审查 components/i2c_bus 的错误处理与资源管理",
+      "status": "DONE",
+      "deps": [],
+      "agent": "opencode/hztele/kimi-k2.7-code",
+      "agent_id": "cc18fc32-109c-43b8-a856-a2fd47c11604",
+      "retries": 0,
+      "max_retries": 2,
+      "acceptance": [
+        "按行号列出问题，每条给出后果",
+        "不得修改文件",
+        "主代理逐条核对"
+      ],
+      "artifacts": [
+        "11 条审查结论"
+      ],
+      "review": "47.8s 完成。主代理核对: void 返回、ESP_ERROR_CHECK abort、无 deinit、get 可能返回 NULL、probe 超时未处理均成立; 2 条偏误报(句柄二次确认 / 并发锁的严重性被高估)"
+    },
+    {
+      "id": "T3",
+      "title": "汇总 T1+T2 的结论，给出优先级排序的修复清单",
+      "status": "DONE",
+      "deps": [
+        "T1",
+        "T2"
+      ],
+      "agent": "opencode/hztele/qwen3.7-max",
+      "agent_id": "47c8dd99-cc27-4c17-9da6-19eef1501d45",
+      "retries": 0,
+      "max_retries": 2,
+      "acceptance": [
+        "只汇总 T1/T2 已确认的问题，不新增猜测",
+        "按 严重/中等/轻微 分级",
+        "主代理抽查至少两条"
+      ],
+      "artifacts": [
+        "8 条分级修复清单"
+      ],
+      "review": "36.8s 完成，去重正确、误报已剔除。主代理抽查 4 条(abort/get NULL/句柄泄漏/日志占带宽)均属实。据此已修 imu_start 未接线"
+    },
+    {
+      "id": "T4",
+      "title": "IMU 零偏校准（两模型并行出方案，主代理合并）",
+      "status": "DONE",
+      "deps": [],
+      "agent": "opencode/hztele/kimi-k2.7-code + qwen3.7-max",
+      "agent_id": "99d8edae-b219-4cee-9f47-e2c37a8f01ca, 64059788-61c4-447f-ba80-863f391ee1cd",
+      "retries": 0,
+      "max_retries": 2,
+      "acceptance": [
+        "开机采集 100 样本求平均",
+        "失败降级不阻塞",
+        "实测静止 gyro 均值接近 0"
+      ],
+      "artifacts": [
+        "components/imu/imu.c 校准函数"
+      ],
+      "review": "两模型方案合并：取 Qwen 的 80% 有效阈值+单次日志，Kimi 的数组出参与简洁结构。实测 bias 0.01/-0.08/-0.04 dps，静止 8s 标准差 0.07 dps，验收通过"
+    }
+  ]
+}

@@ -2,5 +2,5 @@
 idf_component_register(
     SRCS "main.c"
     INCLUDE_DIRS "."
-    REQUIRES led button temp_sensor wifi_sta ntp_time
+    REQUIRES led button temp_sensor wifi_sta ntp_time imu
 )

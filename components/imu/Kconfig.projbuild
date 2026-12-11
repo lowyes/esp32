@@ -15,9 +15,9 @@ menu "BMI270 IMU"
 
     config IMU_I2C_ADDR
         hex "I2C address"
-        default 0x68
+        default 0x69
         help
-            0x68: SDO 接 GND
+            0x68: SDO 接 GND(本项目模块为 0x69, SDO 已在板上拉高)
             0x69: SDO 接 VDDIO
 
 endmenu
