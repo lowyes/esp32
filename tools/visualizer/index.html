@@ -252,14 +252,17 @@ function drawPlot() {
   const range = 180;  /* ±180° */
   const toY = v => h/2 - (v / range) * (h/2 - 10);
 
+  /* 从右往左滚动: 最新数据贴在右边 */
+  const step = w / (HIST_MAX - 1);
   for (const key of ['roll','pitch','yaw']) {
     const arr = HIST[key];
     if (arr.length < 2) continue;
+    const x0 = w - (arr.length - 1) * step;
     pctx.strokeStyle = COLORS[key];
     pctx.lineWidth = 1.8;
     pctx.beginPath();
     arr.forEach((v, i) => {
-      const x = (i / (HIST_MAX - 1)) * w;
+      const x = x0 + i * step;
       const y = toY(v);
       i ? pctx.lineTo(x,y) : pctx.moveTo(x,y);
     });
