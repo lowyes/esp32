@@ -6,6 +6,35 @@
 - 按下 **BOOT** 键在 红/绿/蓝/黄/青/紫 之间切换颜色
 - 串口每秒打印一次芯片内部温度
 
+## 工程结构
+
+```
+components/                每个外设一个独立组件（可复制到别的项目复用）
+├── led/                   WS2812 呼吸灯：RMT 驱动 + NVS 颜色持久化
+├── button/                BOOT 键轮询 + 去抖，按下时回调
+├── temp_sensor/           片内温度周期采样
+├── wifi_sta/              WiFi Station 连接
+│   └── Kconfig.projbuild  WiFi SSID / 密码配置项
+└── ntp_time/              SNTP 网络对时
+
+main/                      应用层，只负责把组件接起来
+├── main.c
+└── Kconfig.projbuild      引脚配置项
+
+sdkconfig.defaults         芯片/Flash/PSRAM 默认配置
+```
+
+依赖方向只能单向：`main → components → ESP-IDF`。
+组件之间不互相引用，需要联动时用回调（见 `button_start(..., on_press)`）。
+
+新增一个外设的步骤：
+
+```bash
+mkdir -p components/xxx/include
+# 写 xxx.c / include/xxx.h / CMakeLists.txt
+# 在 main/CMakeLists.txt 的 REQUIRES 里加上 xxx
+```
+
 ## 硬件假设
 
 | 项目 | 默认值 | 说明 |

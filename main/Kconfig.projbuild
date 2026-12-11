@@ -5,27 +5,13 @@ menu "Project configuration"
         default 48
         help
             板载 WS2812 RGB 灯数据线连接的 GPIO。
-            ESP32-S3-DevKitC-1 常见为 48(旧版)或 38(新版 v1.1)。
+            实测本项目板子为 48(DevKitC-1 v1.0 / 部分第三方板);
+            新版 v1.1 常见为 38, 用找灯程序确认后改这里。
 
     config BOOT_BUTTON_GPIO
         int "BOOT button GPIO"
         default 0
         help
             BOOT 按键连接的 GPIO, 按下时为低电平。
-
-    config WIFI_SSID
-        string "WiFi SSID"
-        default ""
-        help
-            要连接的 WiFi 名称。
-            注意 ESP32-S3 只支持 2.4GHz 频段, 5GHz 的 SSID 连不上。
-
-    config WIFI_PASSWORD
-        string "WiFi password"
-        default ""
-        help
-            WiFi 密码(WPA2)。开放网络留空即可。
-            这些值保存在 sdkconfig 里, 而 sdkconfig 已被 .gitignore 排除,
-            不会提交到仓库。
 
 endmenu

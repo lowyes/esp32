@@ -1,0 +1,19 @@
+menu "WiFi configuration"
+
+    config WIFI_SSID
+        string "WiFi SSID"
+        default ""
+        help
+            要连接的 WiFi 名称。
+            注意 ESP32-S3 只支持 2.4GHz 频段, 5GHz 的 SSID 连不上。
+            也可以用项目根目录的 ./set_wifi.sh 交互式填写。
+
+    config WIFI_PASSWORD
+        string "WiFi password"
+        default ""
+        help
+            WiFi 密码(WPA2)。开放网络留空即可。
+            这些值保存在 sdkconfig 里, 而 sdkconfig 已被 .gitignore 排除,
+            不会提交到仓库。
+
+endmenu
