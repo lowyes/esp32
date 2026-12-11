@@ -15,6 +15,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "led_strip.h"
+#include "nvs.h"
 
 #define BREATH_PERIOD_MS 2400   /* 一次完整呼吸的周期 */
 #define BREATH_STEP_MS   25     /* 刷新间隔, 约 40 FPS */
@@ -40,6 +41,41 @@ static const rgb_color_t COLORS[] = {
 static led_strip_handle_t s_strip = NULL;
 /* volatile: 被按键任务(调用 led_cycle_color)写, 被灯效任务读 */
 static volatile int s_color_idx = 0;
+
+/* NVS 命名空间和键名。
+ * 命名空间相当于"抽屉", 不同模块用不同抽屉, 键名互不冲突。 */
+#define NVS_NS    "led"
+#define NVS_KEY   "color"
+
+/* 从 NVS 恢复上次的颜色; 没存过就保持默认(红) */
+static void color_load(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;   /* 第一次上电, 还没这个命名空间, 正常 */
+    }
+    uint8_t v = 0;
+    if (nvs_get_u8(h, NVS_KEY, &v) == ESP_OK && v < COLOR_COUNT) {
+        s_color_idx = v;
+        ESP_LOGI(TAG, "恢复上次颜色: %s", COLORS[v].name);
+    }
+    nvs_close(h);
+}
+
+/* 把当前颜色写进 NVS。
+ * 注意: Flash 有擦写寿命(约 10 万次), 所以只在"颜色变化"时写,
+ * 不要放在循环里。 */
+static void color_save(int idx)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "NVS 打开失败, 颜色不会保存");
+        return;
+    }
+    nvs_set_u8(h, NVS_KEY, (uint8_t)idx);
+    nvs_commit(h);   /* 不 commit 的话数据还在缓存里, 掉电就丢 */
+    nvs_close(h);
+}
 
 /* 灯效任务: 每 25ms 刷新一次亮度 */
 static void led_task(void *arg)
@@ -86,13 +122,17 @@ void led_init(gpio_num_t gpio, uint32_t count)
 
     ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s_strip));
 
+    color_load();   /* 开机恢复上次颜色 */
+
     xTaskCreate(led_task, "led", 4096, NULL, 4, NULL);
     ESP_LOGI(TAG, "灯带就绪 (GPIO%d, %lu 颗)", gpio, (unsigned long)count);
 }
 
 void led_cycle_color(void)
 {
-    s_color_idx = (s_color_idx + 1) % COLOR_COUNT;
+    int next = (s_color_idx + 1) % COLOR_COUNT;
+    s_color_idx = next;
+    color_save(next);   /* 立刻持久化, 下次上电从这继续 */
 }
 
 const char *led_color_name(void)
