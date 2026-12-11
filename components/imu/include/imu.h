@@ -15,6 +15,10 @@ extern "C" {
 /* 初始化 I2C 总线并创建采样任务（不会阻塞） */
 void imu_start(void);
 
+/* 请求重新校准陀螺仪零偏（异步，在下一次采样时执行）。
+ * 以调用时刻的静止状态作为新基准，并写入 NVS。 */
+void imu_recalibrate(void);
+
 #ifdef __cplusplus
 }
 #endif

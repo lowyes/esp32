@@ -36,6 +36,12 @@ static void on_boot_pressed(void)
     led_cycle_color();
 }
 
+/* 长按 BOOT 2 秒: 以当前时刻为新的零点基准, 重新校准陀螺仪 */
+static void on_boot_long_pressed(void)
+{
+    imu_recalibrate();
+}
+
 /* NVS 是 Flash 上的键值存储区。
  * WiFi 驱动要把射频校准数据存进去, 所以必须在 esp_wifi_init() 之前初始化。
  * 分区被改过或数据版本不匹配时, 返回错误码, 擦掉重来即可。 */
@@ -59,6 +65,7 @@ void app_main(void)
     /* 外设: 先让灯、按键、温度跑起来, WiFi 连接期间也照常工作 */
     led_init((gpio_num_t)CONFIG_RGB_LED_GPIO, LED_COUNT);
     button_start((gpio_num_t)CONFIG_BOOT_BUTTON_GPIO, on_boot_pressed);
+    button_set_long_press(on_boot_long_pressed, 2000);   /* 长按 2 秒重校准 */
     temp_sensor_start(TEMP_PERIOD_MS);
 
     /* 联网: 由 CONFIG_APP_ENABLE_WIFI 控制。

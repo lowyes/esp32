@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "nvs.h"
 
+#include "attitude.h"
 #include "bmi270.h"
 #include "i2c_bus.h"
 
@@ -31,6 +32,14 @@ static const char *TAG = "imu";
 #define CALIB_MIN_VALID_RATIO   0.8f    /* 有效样本低于 80% 视为失败 */
 
 static float s_gyro_bias[3] = { 0.0f, 0.0f, 0.0f };
+
+/* 手动重校准请求: 由按键任务置位, 采样任务执行 */
+static volatile bool s_recal_request = false;
+
+void imu_recalibrate(void)
+{
+    s_recal_request = true;
+}
 
 /* 采集并计算零偏; 成功返回 ESP_OK 并写入 out[3] */
 static esp_err_t gyro_calibrate(bmi270_handle_t *handle, float out[3])
@@ -170,8 +179,24 @@ static void imu_task(void *arg)
         }
     }
 
+    /* 姿态解算初始化: 假定此刻近似水平 */
+    attitude_init();
+
     /* 3. 循环读取, 组件返回的已经是物理单位: g 和 dps(度/秒) */
     while (true) {
+        /* 手动重校准: 以当前时刻为新的零点基准 */
+        if (s_recal_request) {
+            s_recal_request = false;
+            ESP_LOGI(TAG, "收到手动重校准请求, 请保持静止...");
+            if (gyro_calibrate(handle, s_gyro_bias) == ESP_OK) {
+                float t = 0.0f;
+                if (bmi270_get_temperature(handle, &t) == ESP_OK) {
+                    calib_save(s_gyro_bias, t);
+                }
+                ESP_LOGI(TAG, "手动重校准完成, 已保存");
+            }
+        }
+
         float ax, ay, az, gx, gy, gz;
 
         if (bmi270_get_acce_data(handle, &ax, &ay, &az) == ESP_OK &&
@@ -182,12 +207,24 @@ static void imu_task(void *arg)
             gy -= s_gyro_bias[1];
             gz -= s_gyro_bias[2];
 
-            ESP_LOGI(TAG, "acc %.2f %.2f %.2f g | gyro %.1f %.1f %.1f dps",
-                     ax, ay, az, gx, gy, gz);
+            /* 姿态融合: 陀螺仪(deg/s) + 加速度(g) -> 四元数 -> 欧拉角 */
+            attitude_update(gx, gy, gz, ax, ay, az, SAMPLE_MS / 1000.0f);
 
-            /* Teleplot 格式, 打开 Teleplot 面板即可看曲线 */
+            float roll = 0, pitch = 0, yaw = 0;
+            attitude_get_euler(&roll, &pitch, &yaw);
+
+            /* 50Hz 全量打印会占满串口, 每 10 帧(5Hz)打一次 */
+            static int log_cnt = 0;
+            if (++log_cnt >= 10) {
+                log_cnt = 0;
+                ESP_LOGI(TAG, "acc %.2f %.2f %.2f | gyro %.1f %.1f %.1f | rpy %.1f %.1f %.1f",
+                         ax, ay, az, gx, gy, gz, roll, pitch, yaw);
+            }
+
+            /* Teleplot: 角速度 + 姿态角 */
             printf(">ax:%.2f\n>ay:%.2f\n>az:%.2f\n", ax, ay, az);
             printf(">gx:%.1f\n>gy:%.1f\n>gz:%.1f\n", gx, gy, gz);
+            printf(">roll:%.1f\n>pitch:%.1f\n>yaw:%.1f\n", roll, pitch, yaw);
         } else {
             ESP_LOGW(TAG, "读取失败");
         }
